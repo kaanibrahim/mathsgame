@@ -5,12 +5,6 @@
   const PENALTY = 2;         // seconds added per wrong answer
   const ADVANCE_DELAY = 180; // ms to show the typed answer before moving on
   const STORE_KEY = 'calc20.best';
-  const PLAYER_KEY = 'calc20.player';
-
-  // Set these to the project URL and public anon key from Supabase.
-  const SUPABASE_URL = 'https://aexomguzzykytrtmarul.supabase.co';
-  const SUPABASE_LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-  const SUPABASE_ANON_KEY = 'sb_publishable_0ETZw7CZouZH0ZSkuTO6jQ_ZqrGTwJl';
 
   const $ = (sel) => document.querySelector(sel);
   const els = {
@@ -27,18 +21,8 @@
     mistakes: $('#mistakes'),
     mistakesTitle: $('#mistakes-title'),
     keypad: $('#keypad'),
-    leaderboardToggle: $('#leaderboard-toggle'),
-    leaderboardPanel: $('#leaderboard'),
-    leaderboardClose: $('#leaderboard-close'),
-    leaderboard: $('#leaderboard-list'),
-    leaderboardStatus: $('#leaderboard-status'),
-    scoreForm: $('#score-form'),
-    playerName: $('#player-name'),
-    submitScore: $('#submit-score'),
-    scoreStatus: $('#score-status'),
   };
 
-  let clientPromise = null;
   let problems = [];
   let index = 0;
   let input = '';
@@ -48,7 +32,6 @@
   let advanceId = null;      // pending move to the next problem
   let resultsId = null;      // pending switch to the results screen
   let locked = false;
-  let finalScore = null;
 
   /* ---------- Helpers ---------- */
 
@@ -71,26 +54,6 @@
 
   function saveBest(v) {
     try { localStorage.setItem(STORE_KEY, String(v)); } catch { /* storage unavailable */ }
-  }
-
-  // Loaded in the background so a slow connection never holds up the game.
-  // Resolves to null if the library can't be loaded; the next call tries again.
-  function getClient() {
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return Promise.resolve(null);
-    if (!clientPromise) {
-      clientPromise = new Promise((resolve) => {
-        const script = document.createElement('script');
-        script.src = SUPABASE_LIB;
-        script.onload = () => resolve(window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY));
-        script.onerror = () => {
-          script.remove();
-          clientPromise = null;
-          resolve(null);
-        };
-        document.head.appendChild(script);
-      });
-    }
-    return clientPromise;
   }
 
   function setState(s) { document.body.dataset.state = s; }
@@ -159,79 +122,6 @@
   function showBestOnTitle() {
     const best = loadBest();
     els.bestTitle.textContent = best !== null ? `Best: ${formatTime(best)}` : '';
-  }
-
-  function utcDate() {
-    return new Date().toISOString().slice(0, 10);
-  }
-
-  async function loadLeaderboard() {
-    els.leaderboardStatus.textContent = 'Loading scores…';
-    const supabase = await getClient();
-    if (!supabase) {
-      els.leaderboardStatus.textContent = 'Could not connect to the leaderboard.';
-      return;
-    }
-
-    const { data, error } = await supabase
-      .from('leaderboard')
-      .select('name, score_seconds, updated_at')
-      .eq('score_date', utcDate())
-      .order('score_seconds', { ascending: true })
-      .order('updated_at', { ascending: true })
-      .limit(10);
-
-    if (error) {
-      els.leaderboardStatus.textContent = 'Could not load scores. Check the Supabase setup.';
-      return;
-    }
-
-    els.leaderboard.replaceChildren();
-    data.forEach((entry) => {
-      const item = document.createElement('li');
-      const name = document.createElement('span');
-      const time = document.createElement('span');
-      name.textContent = entry.name;
-      time.textContent = formatTime(Number(entry.score_seconds));
-      item.append(name, time);
-      els.leaderboard.appendChild(item);
-    });
-    els.leaderboardStatus.textContent = data.length ? '' : 'No scores yet — set the first one!';
-  }
-
-  async function saveScore(event) {
-    event.preventDefault();
-    if (finalScore === null) return;
-    const score = finalScore;
-
-    const name = els.playerName.value.trim();
-    if (!name || name.length > 20 || /[\u0000-\u001f\u007f]/.test(name)) {
-      els.scoreStatus.textContent = 'Enter a name of 1–20 characters.';
-      return;
-    }
-
-    els.submitScore.disabled = true;
-    els.scoreStatus.textContent = 'Saving score…';
-    const supabase = await getClient();
-    if (!supabase) {
-      els.submitScore.disabled = false;
-      els.scoreStatus.textContent = 'Could not connect to the leaderboard. Try again.';
-      return;
-    }
-    const { error } = await supabase.rpc('submit_score', {
-      p_name: name,
-      p_time_seconds: Number(score.toFixed(1)),
-    });
-    els.submitScore.disabled = false;
-
-    if (error) {
-      els.scoreStatus.textContent = 'Could not save your score. Check the Supabase setup and try again.';
-      return;
-    }
-
-    try { localStorage.setItem(PLAYER_KEY, name); } catch { /* storage unavailable */ }
-    els.scoreStatus.textContent = 'Score submitted. Your fastest time today is kept!';
-    await loadLeaderboard();
   }
 
   /* ---------- Game flow ---------- */
@@ -332,7 +222,6 @@
     const wrong = problems.filter((p) => p.given !== p.ans);
     const correct = TOTAL - wrong.length;
     const final = raw + wrong.length * PENALTY;
-    finalScore = final;
 
     const prevBest = loadBest();
     const isNew = prevBest === null || final < prevBest;
@@ -344,10 +233,6 @@
       : `${correct}/${TOTAL} correct`;
     els.resNew.hidden = !isNew;
     els.resBest.textContent = !isNew && prevBest !== null ? `Best: ${formatTime(prevBest)}` : '';
-    els.scoreForm.reset();
-    els.scoreStatus.textContent = '';
-    els.submitScore.disabled = false;
-    try { els.playerName.value = localStorage.getItem(PLAYER_KEY) || ''; } catch { /* storage unavailable */ }
 
     els.mistakes.innerHTML = '';
     if (wrong.length === 0) {
@@ -427,19 +312,7 @@
   $('#again').addEventListener('click', startCountdown);
   $('#menu').addEventListener('click', quitToMenu);
   $('#quit').addEventListener('click', quitToMenu);
-  els.leaderboardToggle.addEventListener('click', () => {
-    els.leaderboardPanel.showModal();
-    els.leaderboardToggle.setAttribute('aria-expanded', 'true');
-    loadLeaderboard();
-  });
-  els.leaderboardClose.addEventListener('click', () => els.leaderboardPanel.close());
-  els.leaderboardPanel.addEventListener('close', () => {
-    els.leaderboardToggle.setAttribute('aria-expanded', 'false');
-    els.leaderboardToggle.focus();
-  });
-  els.scoreForm.addEventListener('submit', saveScore);
   window.addEventListener('resize', () => { if (getState() === 'play') positionList(); });
 
   showBestOnTitle();
-  getClient();
 })();

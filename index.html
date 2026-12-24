@@ -41,13 +41,6 @@
           <p class="detail" id="res-detail"></p>
           <p class="new-best" id="res-new" hidden>New best!</p>
           <p class="best" id="res-best"></p>
-          <form class="score-form" id="score-form">
-            <label class="sr-only" for="player-name">Player name</label>
-            <input id="player-name" name="player-name" type="text" maxlength="20"
-              autocomplete="nickname" placeholder="Your name" required>
-            <button class="btn primary" id="submit-score" type="submit">Save score</button>
-            <p class="score-status" id="score-status" aria-live="polite"></p>
-          </form>
         </div>
 
       </div>
@@ -60,7 +53,6 @@
       <div class="screen">
 
         <div class="view centered" data-view="title">
-          <button class="btn" id="leaderboard-toggle" type="button" aria-expanded="false" aria-controls="leaderboard">Today's leaderboard</button>
           <button class="btn primary" id="start">Start</button>
           <p class="hint">Enter each answer on the keypad. It moves on by itself once you've typed enough digits, right or wrong. Wrong answers add 2 seconds.</p>
         </div>
@@ -99,13 +91,6 @@
     </section>
 
   </main>
-  <dialog class="leaderboard" id="leaderboard" aria-labelledby="leaderboard-title">
-    <button class="leaderboard-close" id="leaderboard-close" type="button" aria-label="Close leaderboard">×</button>
-    <h2 id="leaderboard-title">Today's leaderboard</h2>
-    <p class="leaderboard-status">Resets daily at midnight UTC.</p>
-    <p class="leaderboard-status" id="leaderboard-status" aria-live="polite"></p>
-    <ol id="leaderboard-list"></ol>
-  </dialog>
   <script src="script.js"></script>
 </body>
 </html>
