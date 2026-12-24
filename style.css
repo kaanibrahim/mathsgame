@@ -490,3 +490,26 @@ h1 .times { color: var(--accent); white-space: nowrap; }
   .leaderboard { padding: 6px 10px; }
   .hint { margin-top: 6px; font-size: .82rem; }
 }
+
+/* ---------- Phone held sideways: screens side by side ---------- */
+
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 480px) {
+  .console {
+    flex-direction: row;
+    max-width: 900px;
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+  .half { min-width: 0; padding: 8px; }
+  .half.top    { border-radius: 18px 6px 6px 18px; }
+  .half.bottom { flex: 1; border-radius: 6px 18px 18px 6px; }
+  .hinge {
+    width: 12px;
+    height: auto;
+    margin: 22px 0;
+    background: linear-gradient(90deg, #aeb4bd, #e1e4e8 50%, #aeb4bd);
+  }
+  h1 { font-size: 1.7rem; }
+  .problems li { font-size: 1.6rem; }
+  .keypad button { font-size: 1.6rem; line-height: 1; }
+}

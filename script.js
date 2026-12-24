@@ -9,6 +9,7 @@
 
   // Set these to the project URL and public anon key from Supabase.
   const SUPABASE_URL = 'https://aexomguzzykytrtmarul.supabase.co';
+  const SUPABASE_LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
   const SUPABASE_ANON_KEY = 'sb_publishable_0ETZw7CZouZH0ZSkuTO6jQ_ZqrGTwJl';
 
   const $ = (sel) => document.querySelector(sel);
@@ -37,15 +38,15 @@
     scoreStatus: $('#score-status'),
   };
 
-  const supabase = SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase
-    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-    : null;
+  let clientPromise = null;
   let problems = [];
   let index = 0;
   let input = '';
   let startTime = 0;
   let tickId = null;
   let countdownId = null;
+  let advanceId = null;      // pending move to the next problem
+  let resultsId = null;      // pending switch to the results screen
   let locked = false;
   let finalScore = null;
 
@@ -54,8 +55,10 @@
   const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
   function formatTime(seconds) {
-    const m = Math.floor(seconds / 60);
-    const s = (seconds % 60).toFixed(1).padStart(4, '0');
+    // round first, so 59.97 carries over to 1:00.0 rather than showing 0:60.0
+    const tenths = Math.round(seconds * 10);
+    const m = Math.floor(tenths / 600);
+    const s = ((tenths % 600) / 10).toFixed(1).padStart(4, '0');
     return `${m}:${s}`;
   }
 
@@ -68,6 +71,26 @@
 
   function saveBest(v) {
     try { localStorage.setItem(STORE_KEY, String(v)); } catch { /* storage unavailable */ }
+  }
+
+  // Loaded in the background so a slow connection never holds up the game.
+  // Resolves to null if the library can't be loaded; the next call tries again.
+  function getClient() {
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return Promise.resolve(null);
+    if (!clientPromise) {
+      clientPromise = new Promise((resolve) => {
+        const script = document.createElement('script');
+        script.src = SUPABASE_LIB;
+        script.onload = () => resolve(window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY));
+        script.onerror = () => {
+          script.remove();
+          clientPromise = null;
+          resolve(null);
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return clientPromise;
   }
 
   function setState(s) { document.body.dataset.state = s; }
@@ -143,12 +166,13 @@
   }
 
   async function loadLeaderboard() {
+    els.leaderboardStatus.textContent = 'Loading scores…';
+    const supabase = await getClient();
     if (!supabase) {
-      els.leaderboardStatus.textContent = 'Connect Supabase to load scores.';
+      els.leaderboardStatus.textContent = 'Could not connect to the leaderboard.';
       return;
     }
 
-    els.leaderboardStatus.textContent = 'Loading scores…';
     const { data, error } = await supabase
       .from('leaderboard')
       .select('name, score_seconds, updated_at')
@@ -177,7 +201,8 @@
 
   async function saveScore(event) {
     event.preventDefault();
-    if (!supabase || finalScore === null) return;
+    if (finalScore === null) return;
+    const score = finalScore;
 
     const name = els.playerName.value.trim();
     if (!name || name.length > 20 || /[\u0000-\u001f\u007f]/.test(name)) {
@@ -187,9 +212,15 @@
 
     els.submitScore.disabled = true;
     els.scoreStatus.textContent = 'Saving score…';
+    const supabase = await getClient();
+    if (!supabase) {
+      els.submitScore.disabled = false;
+      els.scoreStatus.textContent = 'Could not connect to the leaderboard. Try again.';
+      return;
+    }
     const { error } = await supabase.rpc('submit_score', {
       p_name: name,
-      p_time_seconds: Number(finalScore.toFixed(1)),
+      p_time_seconds: Number(score.toFixed(1)),
     });
     els.submitScore.disabled = false;
 
@@ -245,14 +276,17 @@
   }
 
   function pressDigit(d) {
-    if (getState() !== 'play' || locked) return;
+    if (getState() !== 'play') return;
+    // Already typing the next answer: move on now instead of dropping the digit.
+    if (advanceId !== null) submit();
+    if (locked) return;
     if (input.length >= 3) return;
     input += d;
     updateInputView();
     const needed = String(problems[index].ans).length;
     if (input.length >= needed) {
       locked = true;
-      setTimeout(submit, ADVANCE_DELAY);
+      advanceId = setTimeout(submit, ADVANCE_DELAY);
     }
   }
 
@@ -269,6 +303,8 @@
   }
 
   function submit() {
+    clearTimeout(advanceId);
+    advanceId = null;
     const p = problems[index];
     p.given = Number(input);
     const li = els.list.children[index];
@@ -310,7 +346,7 @@
     els.resBest.textContent = !isNew && prevBest !== null ? `Best: ${formatTime(prevBest)}` : '';
     els.scoreForm.reset();
     els.scoreStatus.textContent = '';
-    els.submitScore.disabled = !supabase;
+    els.submitScore.disabled = false;
     try { els.playerName.value = localStorage.getItem(PLAYER_KEY) || ''; } catch { /* storage unavailable */ }
 
     els.mistakes.innerHTML = '';
@@ -329,12 +365,15 @@
     }
 
     // brief pause so the last answer is visible before results appear
-    setTimeout(() => setState('results'), 450);
+    resultsId = setTimeout(() => setState('results'), 450);
   }
 
   function quitToMenu() {
     clearInterval(tickId);
     clearTimeout(countdownId);
+    clearTimeout(advanceId);
+    clearTimeout(resultsId);
+    advanceId = null;
     locked = false;
     showBestOnTitle();
     setState('title');
@@ -402,4 +441,5 @@
   window.addEventListener('resize', () => { if (getState() === 'play') positionList(); });
 
   showBestOnTitle();
+  getClient();
 })();
